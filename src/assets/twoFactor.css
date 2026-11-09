@@ -388,11 +388,24 @@ select:disabled {
   text-align: right;
 }
 .otp-code {
-  display: block;
+  display: inline-block;
+  padding: 2px 8px;
+  margin-right: -8px;
   color: var(--color-text);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
   font: 600 32px/1.3 var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.09em;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+.otp-code:hover,
+.otp-code.copied {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
 }
 .countdown {
   display: flex;
@@ -472,6 +485,10 @@ progress::-moz-progress-bar {
   }
   .token-info {
     text-align: left;
+  }
+  .otp-code {
+    margin-right: 0;
+    margin-left: -8px;
   }
   .countdown {
     justify-content: flex-start;

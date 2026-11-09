@@ -507,11 +507,7 @@ onBeforeUnmount(() => {
           />
           <p class="dropzone-title">拖拽二维码图片到此处，或直接粘贴剪贴板图片</p>
           <p class="dropzone-hint">支持 PNG、JPEG、WebP 格式</p>
-          <label
-            for="two-factor-file"
-            class="button dropzone-button"
-            :class="{ disabled: saving }"
-          >
+          <label for="two-factor-file" class="button dropzone-button" :class="{ disabled: saving }">
             选择二维码截图
           </label>
         </div>
@@ -662,7 +658,16 @@ onBeforeUnmount(() => {
             <div class="token-info">
               <p v-if="error" class="error-message" role="alert">{{ error }}</p>
               <template v-else>
-                <span class="otp-code" :aria-label="`当前验证码：${code}`">{{ code }}</span>
+                <button
+                  type="button"
+                  class="otp-code"
+                  :class="{ copied: isCopied(record.id, 'code') }"
+                  :aria-label="`当前验证码：${code}`"
+                  title="点击复制验证码"
+                  @click="copyValue(record, 'code')"
+                >
+                  {{ code }}
+                </button>
                 <div class="countdown">
                   <progress
                     :value="remaining"

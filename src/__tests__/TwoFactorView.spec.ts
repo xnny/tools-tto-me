@@ -281,7 +281,9 @@ describe('two-factor view', () => {
     expect(wrapper.find('.secret-qr').exists()).toBe(false)
     expect(createTwoFactorQr).not.toHaveBeenCalled()
     expect(wrapper.text()).not.toContain(record.secret)
-    const viewButton = wrapper.get('.account-heading button[aria-label="查看密钥：alice@example.com"]')
+    const viewButton = wrapper.get(
+      '.account-heading button[aria-label="查看密钥：alice@example.com"]',
+    )
     expect(viewButton.classes()).toContain('text-button')
     await viewButton.trigger('click')
     await flushPromises()
@@ -295,7 +297,8 @@ describe('two-factor view', () => {
     await wrapper.get('button[aria-label="隐藏密钥：alice@example.com"]').trigger('click')
     expect(wrapper.find('.secret-qr-panel').exists()).toBe(false)
 
-    const shownCode = wrapper.get('.otp-code').text()
+    const otpCodeBtn = wrapper.get('.otp-code')
+    const shownCode = otpCodeBtn.text()
     const copySecretBtn = wrapper.get('button[aria-label="复制密钥：alice@example.com"]')
     const copyCodeBtn = wrapper.get('.copy-code')
     expect(copySecretBtn.classes()).toContain('text-button')
@@ -309,16 +312,23 @@ describe('two-factor view', () => {
 
     vi.setSystemTime(60000)
     expect(copyCodeBtn.text()).toBe('复制验证码')
-    await copyCodeBtn.trigger('click')
+    await otpCodeBtn.trigger('click')
     await flushPromises()
     const freshCode = getTotpState(record, 60000).code
     expect(freshCode).not.toBe(shownCode)
     expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(freshCode)
+    expect(otpCodeBtn.classes()).toContain('copied')
     expect(copyCodeBtn.text()).toBe('已复制')
     expect(wrapper.find('.operation-message').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(1500)
     expect(copySecretBtn.text()).toBe('复制密钥')
     expect(copyCodeBtn.text()).toBe('复制验证码')
+    expect(otpCodeBtn.classes()).not.toContain('copied')
+
+    await copyCodeBtn.trigger('click')
+    await flushPromises()
+    expect(copyCodeBtn.text()).toBe('已复制')
+    expect(otpCodeBtn.classes()).toContain('copied')
   })
 
   it('shows QR generation progress and lets the user retry a failure', async () => {
@@ -405,7 +415,7 @@ describe('two-factor view', () => {
     vi.mocked(getTwoFactorRecords).mockResolvedValue([record])
     vi.mocked(navigator.clipboard.writeText).mockRejectedValue(new Error('denied'))
     const wrapper = await renderView()
-    await wrapper.get('.copy-code').trigger('click')
+    await wrapper.get('.otp-code').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('复制失败')
     expect(wrapper.findAll('.two-factor-item')).toHaveLength(1)
