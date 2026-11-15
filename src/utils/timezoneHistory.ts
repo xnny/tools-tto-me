@@ -1,4 +1,5 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import type { DBSchema } from 'idb'
+import { createDatabaseConnection } from './databaseConnection'
 
 export interface RecentTimezone {
   offsetHours: number
@@ -12,27 +13,9 @@ interface TimezoneHistoryDB extends DBSchema {
   }
 }
 
-let databasePromise: Promise<IDBPDatabase<TimezoneHistoryDB>> | undefined
-
-const getDatabase = () => {
-  databasePromise ??= openDB<TimezoneHistoryDB>('tto-timezone', 1, {
-    upgrade(database) {
-      database.createObjectStore('recent-timezones', { keyPath: 'offsetHours' })
-    },
-    blocking() {
-      void databasePromise?.then((database) => database.close())
-      databasePromise = undefined
-    },
-    terminated() {
-      databasePromise = undefined
-    },
-  }).catch((error: unknown) => {
-    databasePromise = undefined
-    throw error
-  })
-
-  return databasePromise
-}
+const getDatabase = createDatabaseConnection<TimezoneHistoryDB>('tto-timezone', 1, (database) => {
+  database.createObjectStore('recent-timezones', { keyPath: 'offsetHours' })
+})
 
 export const getRecentTimezones = async (): Promise<RecentTimezone[]> => {
   const database = await getDatabase()

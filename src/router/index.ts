@@ -2,6 +2,8 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 const SITE_NAME = 'TTO Tools'
 
+// `meta.tool` names the entry in src/tools.ts that a page belongs to, so the
+// header can highlight it whichever of the tool's pages is open.
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -14,31 +16,31 @@ const router = createRouter({
       path: '/calendar',
       name: 'Calendar',
       component: () => import('@/views/CalendarView.vue'),
-      meta: { title: '日历' },
+      meta: { title: '日历', tool: 'Calendar' },
     },
     {
       path: '/timezone/:zone(utc|utc[+-]\\d{1,2})?',
       name: 'TimezoneConverter',
       component: () => import('@/views/TimezoneConverter.vue'),
-      meta: { title: '时间戳转换' },
+      meta: { title: '时间戳转换', tool: 'TimezoneConverter' },
     },
     {
       path: '/todo/add',
       name: 'Todo',
       component: () => import('@/views/TodoView.vue'),
-      meta: { title: '待办事项' },
+      meta: { title: '待办事项', tool: 'Todo' },
     },
     {
       path: '/todo/list',
       name: 'TodoList',
       component: () => import('@/views/TodoListView.vue'),
-      meta: { title: '我的待办' },
+      meta: { title: '我的待办', tool: 'Todo' },
     },
     {
       path: '/2af',
       name: 'TwoFactor',
       component: () => import('@/views/TwoFactorView.vue'),
-      meta: { title: '两步验证' },
+      meta: { title: '两步验证', tool: 'TwoFactor' },
     },
     {
       path: '/guide',

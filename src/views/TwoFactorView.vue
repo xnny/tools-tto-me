@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { useStorageStatus } from '@/composables/useStorageStatus'
+import { useTransientFlags } from '@/composables/useTransientFlags'
 import { useVisibleInterval } from '@/composables/useVisibleInterval'
+import { errorOf, failure, idle, notice, noticeOf, type Feedback } from '@/utils/feedback'
 import {
   createTotpStateReader,
   exportTotpRecords,
@@ -17,6 +20,15 @@ import {
 } from '@/utils/twoFactorStorage'
 import { createTwoFactorQr, readTwoFactorQr } from '@/utils/twoFactorQr'
 
+/** The add form can also be waiting on a QR scan; editing any field abandons it. */
+type FormState = Feedback | { status: 'scanning' }
+/** The secret QR dialog shows at most one record at a time. */
+type QrDialogState =
+  | { status: 'closed' }
+  | { status: 'loading'; recordId: number }
+  | { status: 'ready'; recordId: number; src: string }
+  | { status: 'error'; recordId: number; message: string }
+
 const defaultForm = (): TotpConfig => ({
   issuer: '',
   label: '',
@@ -30,29 +42,43 @@ const inputValue = ref('')
 const activeTab = ref<'manual' | 'qr'>('manual')
 const dragging = ref(false)
 const records = ref<TotpRecord[]>([])
-const loading = ref(true)
-const saving = ref(false)
-const scanning = ref(false)
 const advancedOpen = ref(false)
-const loadError = ref('')
-const formError = ref('')
-const operationError = ref('')
-const formMessage = ref('')
-const operationMessage = ref('')
-type SecretQrState =
-  { status: 'loading' } | { status: 'ready'; src: string } | { status: 'error'; message: string }
-const secretQrStates = reactive(new Map<number, SecretQrState>())
-const secretQrRequests = new Map<number, symbol>()
-const activeQrRecordId = ref<number | null>(null)
-const copiedStates = reactive(new Map<string, ReturnType<typeof setTimeout>>())
 const now = ref(Date.now())
-const storageBusy = computed(() => loading.value || saving.value || Boolean(loadError.value))
+
+const storage = useStorageStatus()
+const { loading, saving, disposed } = storage
+const storageBusy = computed(() => !storage.ready.value)
+const loadError = computed(() =>
+  storage.loadFailed.value ? '无法读取本地密钥，请检查浏览器是否允许本地存储后重试。' : '',
+)
+
+// States are compared by identity to drop the result of an abandoned scan or
+// QR request, so they are held in shallow refs.
+const formState = shallowRef<FormState>(idle)
+const scanning = computed(() => formState.value.status === 'scanning')
+const formError = computed(() => errorOf(formState.value))
+const formMessage = computed(() => noticeOf(formState.value))
+
+const operationState = shallowRef<Feedback>(idle)
+const operationError = computed(() => errorOf(operationState.value))
+const operationMessage = computed(() => noticeOf(operationState.value))
+
+const qrDialog = shallowRef<QrDialogState>({ status: 'closed' })
+const activeQrRecordId = computed(() =>
+  qrDialog.value.status === 'closed' ? null : qrDialog.value.recordId,
+)
 const activeQrRecord = computed(
   () => records.value.find((record) => record.id === activeQrRecordId.value) ?? null,
 )
-const activeQrState = computed(() =>
-  activeQrRecord.value ? (secretQrStates.get(activeQrRecord.value.id) ?? null) : null,
-)
+const activeQrState = computed(() => {
+  const dialog = qrDialog.value
+  return activeQrRecord.value && dialog.status !== 'closed' ? dialog : null
+})
+
+const copied = useTransientFlags(1500)
+const copiedKey = (id: number, kind: 'secret' | 'code') => `${id}:${kind}`
+const isCopied = (id: number, kind: 'secret' | 'code') => copied.isRaised(copiedKey(id, kind))
+
 const recordReaders = computed(() =>
   records.value.map((record) => {
     try {
@@ -82,18 +108,13 @@ const displayedRecords = computed(() =>
   }),
 )
 
-let active = true
-let inputRevision = 0
 const downloadCleanup = new Map<string, ReturnType<typeof setTimeout>>()
 
 const errorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback
 
 const inputChanged = () => {
-  inputRevision += 1
-  scanning.value = false
-  formError.value = ''
-  formMessage.value = ''
+  formState.value = idle
 }
 
 const applyParsedInput = (input: string) => {
@@ -105,13 +126,11 @@ const applyParsedInput = (input: string) => {
 
 const readInput = () => {
   if (saving.value || scanning.value) return
-  formError.value = ''
-  formMessage.value = ''
   try {
     applyParsedInput(inputValue.value)
-    formMessage.value = '已读取密钥，请确认账号信息后添加。'
+    formState.value = notice('已读取密钥，请确认账号信息后添加。')
   } catch (error) {
-    formError.value = errorMessage(error, '无法读取密钥，请检查输入。')
+    formState.value = failure(errorMessage(error, '无法读取密钥，请检查输入。'))
   }
 }
 
@@ -121,20 +140,17 @@ const readUriOnChange = () => {
 
 const processScreenshotFile = async (file: File) => {
   if (saving.value) return
-  inputChanged()
-  const revision = inputRevision
-  scanning.value = true
+  const scan: FormState = { status: 'scanning' }
+  formState.value = scan
+  const abandoned = () => formState.value !== scan
   try {
     const decoded = await readTwoFactorQr(file)
-    if (!active || revision !== inputRevision) return
+    if (abandoned()) return
     applyParsedInput(decoded)
-    formMessage.value = '已识别二维码，请确认账号信息后添加。'
+    formState.value = notice('已识别二维码，请确认账号信息后添加。')
   } catch (error) {
-    if (active && revision === inputRevision) {
-      formError.value = errorMessage(error, '二维码识别失败，请换一张清晰的截图。')
-    }
-  } finally {
-    if (active && revision === inputRevision) scanning.value = false
+    if (abandoned()) return
+    formState.value = failure(errorMessage(error, '二维码识别失败，请换一张清晰的截图。'))
   }
 }
 
@@ -193,145 +209,96 @@ const onDocumentPaste = (event: ClipboardEvent) => {
   onPasteScreenshot(event)
 }
 
-const loadRecords = async () => {
-  if (saving.value) return
-  loading.value = true
-  loadError.value = ''
-  try {
+const loadRecords = () =>
+  storage.load(async () => {
     const loaded = await getTwoFactorRecords()
-    if (active) records.value = loaded
-  } catch {
-    if (active) loadError.value = '无法读取本地密钥，请检查浏览器是否允许本地存储后重试。'
-  } finally {
-    if (active) loading.value = false
-  }
-}
+    if (!disposed()) records.value = loaded
+  })
 
 const addRecord = async () => {
   if (storageBusy.value || scanning.value) return
-  formError.value = ''
-  formMessage.value = ''
+  formState.value = idle
   let config: TotpConfig
   try {
     config = validateTotpConfig(parseTotpInput(inputValue.value, form))
   } catch (error) {
-    formError.value = errorMessage(error, '请检查密钥和账号信息。')
+    formState.value = failure(errorMessage(error, '请检查密钥和账号信息。'))
     return
   }
 
-  saving.value = true
-  try {
+  const outcome = await storage.save(async () => {
     const added = await addTwoFactorRecord(config)
-    if (!active) return
+    if (disposed()) return
     records.value = [added, ...records.value]
     inputValue.value = ''
     Object.assign(form, defaultForm())
     advancedOpen.value = false
     now.value = Date.now()
-    formMessage.value = '已添加 1 条密钥。'
-  } catch {
-    if (active) formError.value = '密钥保存失败，输入已保留，请重试。'
-  } finally {
-    if (active) saving.value = false
+    formState.value = notice('已添加 1 条密钥。')
+  })
+  if (outcome === 'failed' && !disposed()) {
+    formState.value = failure('密钥保存失败，输入已保留，请重试。')
   }
 }
 
+/** Close the dialog; given a record, only when it is the one on show. */
 const hideSecretQr = (id?: number) => {
-  const targetId = id ?? activeQrRecordId.value
-  if (targetId === null || targetId === undefined) return
-  secretQrRequests.delete(targetId)
-  secretQrStates.delete(targetId)
-  if (activeQrRecordId.value === targetId) activeQrRecordId.value = null
+  if (id === undefined || activeQrRecordId.value === id) qrDialog.value = { status: 'closed' }
 }
 
 const showSecretQr = async (record: TotpRecord) => {
-  if (activeQrRecordId.value !== null && activeQrRecordId.value !== record.id) {
-    hideSecretQr(activeQrRecordId.value)
-  }
-  activeQrRecordId.value = record.id
-  const request = Symbol()
-  secretQrRequests.set(record.id, request)
-  secretQrStates.set(record.id, { status: 'loading' })
+  const request: QrDialogState = { status: 'loading', recordId: record.id }
+  qrDialog.value = request
+  // Closing, reopening or retrying replaces the state and abandons this request.
+  const abandoned = () => qrDialog.value !== request
   try {
     const src = await createTwoFactorQr(record)
-    if (active && secretQrRequests.get(record.id) === request) {
-      secretQrStates.set(record.id, { status: 'ready', src })
-    }
+    if (!abandoned()) qrDialog.value = { status: 'ready', recordId: record.id, src }
   } catch (error) {
-    if (active && secretQrRequests.get(record.id) === request) {
-      secretQrStates.set(record.id, {
-        status: 'error',
-        message: errorMessage(error, '二维码生成失败，请重试。'),
-      })
+    if (abandoned()) return
+    qrDialog.value = {
+      status: 'error',
+      recordId: record.id,
+      message: errorMessage(error, '二维码生成失败，请重试。'),
     }
   }
 }
 
 const toggleSecret = (record: TotpRecord) => {
-  if (activeQrRecordId.value === record.id && secretQrStates.has(record.id)) {
-    hideSecretQr(record.id)
-  } else {
-    void showSecretQr(record)
-  }
+  if (activeQrRecordId.value === record.id) hideSecretQr(record.id)
+  else void showSecretQr(record)
 }
 
 const onKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape' && activeQrRecordId.value !== null) {
-    hideSecretQr()
-  }
+  if (event.key === 'Escape') hideSecretQr()
 }
-
-const clearCopiedState = (key: string) => {
-  const timerId = copiedStates.get(key)
-  if (timerId !== undefined) {
-    clearTimeout(timerId)
-    copiedStates.delete(key)
-  }
-}
-
-const markCopied = (id: number, kind: 'secret' | 'code') => {
-  const key = `${id}:${kind}`
-  clearCopiedState(key)
-  copiedStates.set(
-    key,
-    setTimeout(() => {
-      copiedStates.delete(key)
-    }, 1500),
-  )
-}
-
-const isCopied = (id: number, kind: 'secret' | 'code') => copiedStates.has(`${id}:${kind}`)
 
 const copyValue = async (record: TotpRecord, kind: 'secret' | 'code') => {
-  operationError.value = ''
-  operationMessage.value = ''
+  operationState.value = idle
   try {
     const value = kind === 'secret' ? record.secret : getTotpState(record, Date.now()).code
     await navigator.clipboard.writeText(value)
-    if (active) markCopied(record.id, kind)
+    if (!disposed()) copied.raise(copiedKey(record.id, kind))
   } catch {
-    if (active) operationError.value = '复制失败，请允许剪贴板访问或手动复制。'
+    if (!disposed()) operationState.value = failure('复制失败，请允许剪贴板访问或手动复制。')
   }
 }
 
 const deleteRecord = async (record: TotpRecord) => {
   if (storageBusy.value) return
   if (!window.confirm(`确定删除“${record.label}”的密钥？请确认已保留备份或其他登录方式。`)) return
-  operationError.value = ''
-  operationMessage.value = ''
-  saving.value = true
-  try {
+  operationState.value = idle
+  const outcome = await storage.save(async () => {
     await removeTwoFactorRecord(record.id)
-    if (!active) return
+    if (disposed()) return
     records.value = records.value.filter((item) => item.id !== record.id)
     hideSecretQr(record.id)
-    clearCopiedState(`${record.id}:code`)
-    clearCopiedState(`${record.id}:secret`)
-    operationMessage.value = '已删除密钥。'
-  } catch {
-    if (active) operationError.value = '密钥删除失败，请重试。'
-  } finally {
-    if (active) saving.value = false
+    copied.lower(copiedKey(record.id, 'code'))
+    copied.lower(copiedKey(record.id, 'secret'))
+    operationState.value = notice('已删除密钥。')
+  })
+  if (outcome === 'failed' && !disposed()) {
+    operationState.value = failure('密钥删除失败，请重试。')
   }
 }
 
@@ -343,8 +310,7 @@ const releaseDownload = (url: string) => {
 
 const exportRecords = () => {
   if (storageBusy.value || records.value.length === 0) return
-  operationError.value = ''
-  operationMessage.value = ''
+  operationState.value = idle
   let url: string | undefined
   const link = document.createElement('a')
   try {
@@ -354,9 +320,9 @@ const exportRecords = () => {
     link.download = output.filename
     document.body.append(link)
     link.click()
-    operationMessage.value = `已导出 ${records.value.length} 条密钥。`
+    operationState.value = notice(`已导出 ${records.value.length} 条密钥。`)
   } catch {
-    operationError.value = '密钥导出失败，请重试。'
+    operationState.value = failure('密钥导出失败，请重试。')
   } finally {
     link.remove()
     if (url) {
@@ -381,14 +347,11 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  active = false
-  inputRevision += 1
+  // Abandon any scan or QR request still in flight.
+  formState.value = idle
+  qrDialog.value = { status: 'closed' }
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('paste', onDocumentPaste)
-  secretQrStates.clear()
-  secretQrRequests.clear()
-  for (const timerId of copiedStates.values()) clearTimeout(timerId)
-  copiedStates.clear()
   for (const url of downloadCleanup.keys()) releaseDownload(url)
 })
 </script>

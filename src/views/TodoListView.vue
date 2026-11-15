@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import { useStorageStatus } from '@/composables/useStorageStatus'
 import { useVisibleInterval } from '@/composables/useVisibleInterval'
 import {
   clearExpiredTodos,
-  getTodoDeleteAt,
+  getTodoStage,
   getTodos,
   removeTodo,
   updateTodo,
@@ -13,6 +14,15 @@ import {
 
 type TodoFilter = 'all' | 'active' | 'completed'
 
+/** The unsaved edit of one todo; while it exists, every other row is locked. */
+interface EditDraft {
+  id: number
+  content: string
+  autoDelete: boolean
+  /** Set when the edit restarts the deletion clock of a completed todo. */
+  autoDeleteStartedAt?: number
+}
+
 const filters: { value: TodoFilter; label: string }[] = [
   { value: 'all', label: '全部' },
   { value: 'active', label: '未完成' },
@@ -20,33 +30,37 @@ const filters: { value: TodoFilter; label: string }[] = [
 ]
 const todos = ref<Todo[]>([])
 const filter = ref<TodoFilter>('all')
-const loading = ref(true)
-const saving = ref(false)
-const loadError = ref('')
+const storage = useStorageStatus()
+const { loading, saving } = storage
+const loadError = computed(() =>
+  storage.loadFailed.value ? '无法读取或清理本地待办，请检查浏览器是否允许本地存储后重试。' : '',
+)
+const busy = computed(() => loading.value || saving.value)
 const operationError = ref('')
-const editingId = ref(0)
-const editValue = ref('')
-const editAutoDelete = ref(true)
-const editAutoDeleteStartedAt = ref<number>()
+const editing = ref<EditDraft | null>(null)
 const now = ref(Date.now())
-const editingTodo = computed(() => todos.value.find((item) => item.id === editingId.value))
-const editDeleteAt = computed(() => {
+const editingTodo = computed(() => todos.value.find((item) => item.id === editing.value?.id))
+/** The stage the edited todo would be in if the edit were saved as it stands. */
+const editStage = computed(() => {
   const todo = editingTodo.value
-  if (!todo || !editAutoDelete.value) return 0
-  return getTodoDeleteAt({
-    ...todo,
-    autoDelete: true,
-    autoDeleteStartedAt: editAutoDeleteStartedAt.value ?? todo.autoDeleteStartedAt,
-  })
+  const edit = editing.value
+  if (!todo || !edit) return null
+  return getTodoStage(
+    {
+      completedAt: todo.completedAt,
+      autoDelete: edit.autoDelete,
+      autoDeleteStartedAt: edit.autoDeleteStartedAt ?? todo.autoDeleteStartedAt,
+    },
+    now.value,
+  )
 })
 const deletionCountdown = computed(() => {
-  const todo = editingTodo.value
-  if (!todo || !editAutoDelete.value) return ''
-  if (todo.completedAt === 0) return '完成后 7 天删除'
+  const stage = editStage.value
+  if (!stage || stage.stage === 'kept') return ''
+  if (stage.stage === 'active') return editing.value?.autoDelete ? '完成后 7 天删除' : ''
+  if (stage.stage === 'expired') return '下次打开或刷新时删除'
 
-  const seconds = Math.max(0, Math.ceil((editDeleteAt.value - now.value) / 1000))
-  if (seconds === 0) return '下次打开或刷新时删除'
-
+  const seconds = Math.ceil((stage.deleteAt - now.value) / 1000)
   const days = Math.floor(seconds / 86400)
   const time = [
     Math.floor((seconds % 86400) / 3600),
@@ -57,7 +71,6 @@ const deletionCountdown = computed(() => {
     .join(':')
   return `${days > 0 ? `${days} 天 ` : ''}${time} 后删除`
 })
-const busy = computed(() => loading.value || saving.value)
 const activeCount = computed(() => todos.value.filter((todo) => todo.completedAt === 0).length)
 const todoGroups = computed(() => {
   const groups = new Map<string, Todo[]>()
@@ -85,33 +98,19 @@ const emptyMessage = computed(() => {
   return '还没有待办，去新增第一条吧。'
 })
 
-const loadTodos = async () => {
-  loading.value = true
-  loadError.value = ''
-  try {
+const loadTodos = () =>
+  storage.load(async () => {
     await clearExpiredTodos()
     todos.value = await getTodos()
-  } catch {
-    loadError.value = '无法读取或清理本地待办，请检查浏览器是否允许本地存储后重试。'
-  } finally {
-    loading.value = false
-  }
-}
+  })
 
 const mutateTodo = async (action: () => Promise<void>, errorMessage: string) => {
-  if (busy.value || loadError.value) return false
+  if (!storage.ready.value) return false
 
-  saving.value = true
   operationError.value = ''
-  try {
-    await action()
-    return true
-  } catch {
-    operationError.value = errorMessage
-    return false
-  } finally {
-    saving.value = false
-  }
+  const outcome = await storage.save(action)
+  if (outcome === 'failed') operationError.value = errorMessage
+  return outcome === 'saved'
 }
 
 const replaceTodo = (updated: Todo) => {
@@ -135,10 +134,7 @@ const deleteTodo = async (todo: Todo) => {
 }
 
 const startEditing = async (todo: Todo) => {
-  editingId.value = todo.id
-  editValue.value = todo.content
-  editAutoDelete.value = todo.autoDelete
-  editAutoDeleteStartedAt.value = undefined
+  editing.value = { id: todo.id, content: todo.content, autoDelete: todo.autoDelete }
   now.value = Date.now()
   operationError.value = ''
   await nextTick()
@@ -146,25 +142,25 @@ const startEditing = async (todo: Todo) => {
 }
 
 const finishEditing = async () => {
-  const id = editingId.value
-  editingId.value = 0
-  editValue.value = ''
-  editAutoDelete.value = true
-  editAutoDeleteStartedAt.value = undefined
+  const id = editing.value?.id
+  editing.value = null
   operationError.value = ''
   await nextTick()
-  document.getElementById(`todo-edit-${id}`)?.focus()
+  if (id !== undefined) document.getElementById(`todo-edit-${id}`)?.focus()
 }
 
 const toggleEditAutoDelete = (todo: Todo, event: Event) => {
-  editAutoDelete.value = (event.target as HTMLInputElement).checked
+  const edit = editing.value
+  if (!edit) return
+  edit.autoDelete = (event.target as HTMLInputElement).checked
   now.value = Date.now()
-  editAutoDeleteStartedAt.value =
-    editAutoDelete.value && todo.completedAt > 0 ? now.value : undefined
+  edit.autoDeleteStartedAt = edit.autoDelete && todo.completedAt > 0 ? now.value : undefined
 }
 
 const saveEdit = async (todo: Todo) => {
-  if (!editValue.value.trim()) {
+  const edit = editing.value
+  if (!edit) return
+  if (!edit.content.trim()) {
     operationError.value = '待办内容不能为空。'
     return
   }
@@ -172,10 +168,10 @@ const saveEdit = async (todo: Todo) => {
   const saved = await mutateTodo(async () => {
     replaceTodo(
       await updateTodo(todo.id, {
-        content: editValue.value,
-        autoDelete: editAutoDelete.value,
-        ...(editAutoDeleteStartedAt.value !== undefined
-          ? { autoDeleteStartedAt: editAutoDeleteStartedAt.value }
+        content: edit.content,
+        autoDelete: edit.autoDelete,
+        ...(edit.autoDeleteStartedAt !== undefined
+          ? { autoDeleteStartedAt: edit.autoDeleteStartedAt }
           : {}),
       }),
     )
@@ -183,12 +179,13 @@ const saveEdit = async (todo: Todo) => {
   if (saved) await finishEditing()
 }
 
+// The countdown is the only thing that needs a clock, and only while it is running.
 useVisibleInterval(
   () => {
     now.value = Date.now()
   },
   1000,
-  () => editDeleteAt.value > now.value,
+  () => editStage.value?.stage === 'expiring',
 )
 
 onMounted(() => {
@@ -221,7 +218,7 @@ onMounted(() => {
             :key="option.value"
             type="button"
             :aria-pressed="filter === option.value"
-            :disabled="busy || editingId !== 0"
+            :disabled="busy || editing !== null"
             @click="filter = option.value"
           >
             {{ option.label }}
@@ -256,12 +253,12 @@ onMounted(() => {
                   type="checkbox"
                   class="todo-checkbox"
                   :checked="todo.completedAt > 0"
-                  :disabled="busy || editingId !== 0"
+                  :disabled="busy || editing !== null"
                   :aria-label="`${todo.completedAt > 0 ? '恢复' : '完成'}待办：${todo.content}`"
                   @change="toggleTodo(todo, $event)"
                 />
                 <form
-                  v-if="editingId === todo.id"
+                  v-if="editing?.id === todo.id"
                   class="todo-editor"
                   aria-label="修改待办内容"
                   @submit.prevent="saveEdit(todo)"
@@ -269,7 +266,7 @@ onMounted(() => {
                   <label for="todo-edit-input" class="edit-label">编辑待办</label>
                   <textarea
                     id="todo-edit-input"
-                    v-model="editValue"
+                    v-model="editing.content"
                     rows="5"
                     :disabled="saving"
                   ></textarea>
@@ -277,16 +274,18 @@ onMounted(() => {
                     <label class="retention-option">
                       <input
                         type="checkbox"
-                        :checked="editAutoDelete"
+                        :checked="editing.autoDelete"
                         :disabled="saving"
                         :aria-label="`自动删除：${todo.content}`"
-                        :aria-describedby="editAutoDelete ? 'todo-deletion-countdown' : undefined"
+                        :aria-describedby="
+                          editing.autoDelete ? 'todo-deletion-countdown' : undefined
+                        "
                         @change="toggleEditAutoDelete(todo, $event)"
                       />
                       自动删除
                     </label>
                     <span
-                      v-if="editAutoDelete"
+                      v-if="editing.autoDelete"
                       id="todo-deletion-countdown"
                       class="deletion-countdown"
                       >{{ deletionCountdown }}</span
@@ -296,7 +295,7 @@ onMounted(() => {
                     <button
                       type="submit"
                       class="button primary-button"
-                      :disabled="saving || !editValue.trim()"
+                      :disabled="saving || !editing.content.trim()"
                     >
                       保存修改
                     </button>
@@ -314,7 +313,7 @@ onMounted(() => {
                       :id="`todo-edit-${todo.id}`"
                       type="button"
                       class="text-button"
-                      :disabled="busy || editingId !== 0"
+                      :disabled="busy || editing !== null"
                       :aria-label="`编辑待办：${todo.content}`"
                       @click="startEditing(todo)"
                     >
@@ -323,7 +322,7 @@ onMounted(() => {
                     <button
                       type="button"
                       class="text-button delete-button"
-                      :disabled="busy || editingId !== 0"
+                      :disabled="busy || editing !== null"
                       :aria-label="`删除待办：${todo.content}`"
                       @click="deleteTodo(todo)"
                     >

@@ -1,23 +1,14 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import type { DBSchema } from 'idb'
+import { createDatabaseConnection } from './databaseConnection'
+import { applyTodoChanges, getTodoStage, type Todo, type TodoChanges } from './todoLifecycle'
 
-export interface Todo {
-  id: number
-  content: string
-  createdAt: number
-  completedAt: number
-  autoDelete: boolean
-  autoDeleteStartedAt?: number
-}
-
-export const TODO_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
-
-export const getTodoDeleteAt = (
-  todo: Pick<Todo, 'autoDelete' | 'completedAt' | 'autoDeleteStartedAt'>,
-): number => {
-  if (!todo.autoDelete || todo.completedAt === 0) return 0
-  // Existing records count from completion until automatic deletion is reset.
-  return (todo.autoDeleteStartedAt || todo.completedAt) + TODO_RETENTION_MS
-}
+export {
+  getTodoDeleteAt,
+  getTodoStage,
+  TODO_RETENTION_MS,
+  type Todo,
+  type TodoStage,
+} from './todoLifecycle'
 
 interface TodoDatabase extends DBSchema {
   todos: {
@@ -26,31 +17,9 @@ interface TodoDatabase extends DBSchema {
   }
 }
 
-let databasePromise: Promise<IDBPDatabase<TodoDatabase>> | undefined
-
-const getDatabase = async (): Promise<IDBPDatabase<TodoDatabase>> => {
-  if (!databasePromise) {
-    const opening = openDB<TodoDatabase>('tto-todos', 1, {
-      upgrade(database) {
-        database.createObjectStore('todos', { keyPath: 'id', autoIncrement: true })
-      },
-      blocking() {
-        void opening.then((database) => database.close())
-        if (databasePromise === opening) databasePromise = undefined
-      },
-      terminated() {
-        if (databasePromise === opening) databasePromise = undefined
-      },
-    })
-
-    databasePromise = opening
-    void opening.catch(() => {
-      if (databasePromise === opening) databasePromise = undefined
-    })
-  }
-
-  return databasePromise
-}
+const getDatabase = createDatabaseConnection<TodoDatabase>('tto-todos', 1, (database) => {
+  database.createObjectStore('todos', { keyPath: 'id', autoIncrement: true })
+})
 
 export const getTodos = async (): Promise<Todo[]> => {
   const database = await getDatabase()
@@ -73,10 +42,7 @@ export const clearExpiredTodos = async (): Promise<void> => {
     transaction.store.getAll().then((records) =>
       Promise.all(
         records
-          .filter((todo) => {
-            const deleteAt = getTodoDeleteAt(todo)
-            return deleteAt > 0 && deleteAt <= now
-          })
+          .filter((todo) => getTodoStage(todo, now).stage === 'expired')
           .map((todo) => {
             if (todo.id === undefined) throw new Error('Todo is missing its ID')
             return transaction.store.delete(todo.id)
@@ -111,23 +77,13 @@ export const addTodos = async (contents: string[]): Promise<Todo[]> => {
   return todos
 }
 
-export const updateTodo = async (
-  id: number,
-  changes: Partial<Pick<Todo, 'content' | 'completedAt' | 'autoDelete' | 'autoDeleteStartedAt'>>,
-): Promise<Todo> => {
+export const updateTodo = async (id: number, changes: TodoChanges): Promise<Todo> => {
   const database = await getDatabase()
   const transaction = database.transaction('todos', 'readwrite')
   const [todo] = await Promise.all([
     transaction.store.get(id).then(async (record) => {
       if (!record) throw new Error('Todo no longer exists')
-      const updated = { ...record, ...changes, id }
-      if (!updated.autoDelete || updated.completedAt === 0) {
-        updated.autoDeleteStartedAt = 0
-      } else if (record.completedAt === 0) {
-        updated.autoDeleteStartedAt = updated.completedAt
-      } else if (!record.autoDelete) {
-        updated.autoDeleteStartedAt = changes.autoDeleteStartedAt ?? Date.now()
-      }
+      const updated = { ...applyTodoChanges(record, changes, Date.now()), id }
       await transaction.store.put(updated)
       return updated
     }),

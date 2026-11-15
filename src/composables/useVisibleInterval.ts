@@ -1,46 +1,52 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 
+type ClockState =
+  | { status: 'unmounted' }
+  | { status: 'idle' }
+  | { status: 'running'; timer: ReturnType<typeof setInterval> }
+
 /** Keep display-only clocks idle while the page is hidden or no clock is needed. */
 export function useVisibleInterval(
   callback: () => void,
   delay: number,
   enabled: () => boolean = () => true,
 ) {
-  let mounted = false
-  let timer: ReturnType<typeof setInterval> | undefined
+  let state: ClockState = { status: 'unmounted' }
 
-  const stop = () => {
-    clearInterval(timer)
-    timer = undefined
+  const pause = () => {
+    if (state.status !== 'running') return
+    clearInterval(state.timer)
+    state = { status: 'idle' }
   }
 
-  const shouldRun = () => mounted && document.visibilityState === 'visible' && enabled()
+  const shouldRun = () =>
+    state.status !== 'unmounted' && document.visibilityState === 'visible' && enabled()
 
   const tick = () => {
     if (shouldRun()) callback()
-    else stop()
+    else pause()
   }
 
   const sync = () => {
-    stop()
+    pause()
     if (!shouldRun()) return
     // Read the real clock on resume; never replay missed background ticks.
     callback()
-    if (shouldRun()) timer = setInterval(tick, delay)
+    if (shouldRun()) state = { status: 'running', timer: setInterval(tick, delay) }
   }
 
   watch(enabled, sync)
 
   onMounted(() => {
-    mounted = true
+    state = { status: 'idle' }
     document.addEventListener('visibilitychange', sync)
     window.addEventListener('focus', sync)
     sync()
   })
 
   onBeforeUnmount(() => {
-    mounted = false
-    stop()
+    pause()
+    state = { status: 'unmounted' }
     document.removeEventListener('visibilitychange', sync)
     window.removeEventListener('focus', sync)
   })

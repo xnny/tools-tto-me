@@ -50,4 +50,18 @@ describe('App', () => {
     expect(wrapper.text()).toContain('取消后重新开启自动删除会重新计时')
     expect(wrapper.text()).toContain('选择、拖拽或粘贴 PNG、JPEG、WebP')
   })
+
+  it.each([
+    ['/todo/add', '待办事项'],
+    ['/todo/list', '待办事项'],
+    ['/timezone/utc+8', '时间戳转换'],
+    ['/2af', '两步验证'],
+  ])('highlights the tool that %s belongs to', async (path, title) => {
+    await router.push(path)
+    await router.isReady()
+
+    const wrapper = mount(App, { global: { plugins: [router] } })
+    const active = wrapper.findAll('.site-nav .router-link-active')
+    expect(active.map((link) => link.text())).toEqual([title])
+  })
 })

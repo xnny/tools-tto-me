@@ -148,17 +148,13 @@ export const parseTotpInput = (input: string, defaults: Partial<TotpConfig> = {}
 /** Keep one validated generator and code for this account's current time step. */
 export const createTotpStateReader = (config: TotpConfig) => {
   const totp = new TOTP(validateTotpConfig(config))
-  let cachedCounter: number | undefined
-  let code = ''
+  let cached: { counter: number; code: string } | undefined
 
   return (timestamp = Date.now()): { code: string; remaining: number } => {
     const counter = totp.counter({ timestamp })
-    if (counter !== cachedCounter) {
-      code = totp.generate({ timestamp })
-      cachedCounter = counter
-    }
+    if (cached?.counter !== counter) cached = { counter, code: totp.generate({ timestamp }) }
     return {
-      code,
+      code: cached.code,
       remaining: Math.ceil(totp.remaining({ timestamp }) / 1000),
     }
   }

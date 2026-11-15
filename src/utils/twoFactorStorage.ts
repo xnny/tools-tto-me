@@ -1,4 +1,5 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import type { DBSchema } from 'idb'
+import { createDatabaseConnection } from './databaseConnection'
 import { validateTotpConfig, type TotpConfig, type TotpRecord } from './twoFactor'
 
 interface TwoFactorDatabase extends DBSchema {
@@ -8,29 +9,9 @@ interface TwoFactorDatabase extends DBSchema {
   }
 }
 
-let databasePromise: Promise<IDBPDatabase<TwoFactorDatabase>> | undefined
-
-const getDatabase = async (): Promise<IDBPDatabase<TwoFactorDatabase>> => {
-  if (!databasePromise) {
-    const opening = openDB<TwoFactorDatabase>('tto-2af', 1, {
-      upgrade(database) {
-        database.createObjectStore('records', { keyPath: 'id', autoIncrement: true })
-      },
-      blocking() {
-        void opening.then((database) => database.close())
-        if (databasePromise === opening) databasePromise = undefined
-      },
-      terminated() {
-        if (databasePromise === opening) databasePromise = undefined
-      },
-    })
-    databasePromise = opening
-    void opening.catch(() => {
-      if (databasePromise === opening) databasePromise = undefined
-    })
-  }
-  return databasePromise
-}
+const getDatabase = createDatabaseConnection<TwoFactorDatabase>('tto-2af', 1, (database) => {
+  database.createObjectStore('records', { keyPath: 'id', autoIncrement: true })
+})
 
 export const getTwoFactorRecords = async (): Promise<TotpRecord[]> => {
   const database = await getDatabase()

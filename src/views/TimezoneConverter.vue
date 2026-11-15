@@ -13,8 +13,14 @@ const route = useRoute();
 const inputValue = ref('');
 const nowSeconds = ref(Math.floor(Date.now() / 1000));
 const recentTimezones = ref<RecentTimezone[]>([]);
-const historyLoading = ref(true);
-const historyError = ref('');
+/** Stays loading until the first update settles; an error lasts until the next one succeeds. */
+type HistoryState =
+  { status: 'loading' } | { status: 'ready' } | { status: 'error'; message: string };
+const history = ref<HistoryState>({ status: 'loading' });
+const historyLoading = computed(() => history.value.status === 'loading');
+const historyError = computed(() =>
+  history.value.status === 'error' ? history.value.message : '',
+);
 let historyUpdates = Promise.resolve();
 
 const resolveOffsetHours = (zone?: string) => {
@@ -45,13 +51,10 @@ const updateHistory = (action: () => Promise<void>, errorMessage: string) => {
     .then(async () => {
       await action();
       recentTimezones.value = await getRecentTimezones();
-      historyError.value = '';
+      history.value = { status: 'ready' };
     })
     .catch(() => {
-      historyError.value = errorMessage;
-    })
-    .finally(() => {
-      historyLoading.value = false;
+      history.value = { status: 'error', message: errorMessage };
     });
 };
 

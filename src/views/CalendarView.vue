@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
 import { dateKey, getCalendarDay, getCalendarMonth } from '@/utils/calendar'
 
 const today = shallowRef(Temporal.Now.zonedDateTimeISO().toPlainDate())
 const selectedDate = shallowRef(today.value)
-const year = ref(today.value.year)
-const month = ref(today.value.month)
-const holiday = ref('')
+// The selected date is the only navigation state; the year and month pickers
+// are views of it, so the three can never disagree.
+const year = computed({
+  get: () => selectedDate.value.year,
+  set: (value) => selectDate(selectedDate.value.with({ year: value }, { overflow: 'constrain' })),
+})
+const month = computed({
+  get: () => selectedDate.value.month,
+  set: (value) => selectDate(selectedDate.value.with({ month: value }, { overflow: 'constrain' })),
+})
 const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 const years = Array.from({ length: 199 }, (_, index) => 1901 + index)
 const months = Array.from({ length: 12 }, (_, index) => index + 1)
@@ -23,20 +30,30 @@ const relativeDays = computed(() => {
 let midnightTimer: ReturnType<typeof setTimeout> | undefined
 
 function updateToday() {
+  clearTimeout(midnightTimer)
   const now = Temporal.Now.zonedDateTimeISO()
   today.value = now.toPlainDate()
   const nextMidnight = now.add({ days: 1 }).startOfDay()
   midnightTimer = setTimeout(updateToday, nextMidnight.epochMilliseconds - now.epochMilliseconds)
 }
 
-onMounted(updateToday)
-onUnmounted(() => clearTimeout(midnightTimer))
+// A timer that was due while the device slept can fire late, so re-read the
+// date whenever the page is shown again.
+function refreshWhenVisible() {
+  if (document.visibilityState === 'visible') updateToday()
+}
+
+onMounted(() => {
+  updateToday()
+  document.addEventListener('visibilitychange', refreshWhenVisible)
+})
+onUnmounted(() => {
+  clearTimeout(midnightTimer)
+  document.removeEventListener('visibilitychange', refreshWhenVisible)
+})
 
 function selectDate(date: Temporal.PlainDate) {
   selectedDate.value = date
-  year.value = date.year
-  month.value = date.month
-  holiday.value = ''
 }
 
 function changeMonth(amount: number) {
@@ -45,13 +62,12 @@ function changeMonth(amount: number) {
   selectDate(target)
 }
 
-function changeSelection() {
-  selectDate(selectedDate.value.with({ year: year.value, month: month.value }, { overflow: 'constrain' }))
-}
-
-function selectHoliday() {
-  if (!holiday.value) return
-  const name = holiday.value
+/** The holiday picker is a one-shot jump, not a setting: it always returns to its placeholder. */
+function selectHoliday(event: Event) {
+  const picker = event.target as HTMLSelectElement
+  const name = picker.value
+  picker.value = ''
+  if (!name) return
   for (let m = 1; m <= 12; m++) {
     const match = getCalendarMonth(year.value, m).find((day) => day.inMonth && (day.festivals.includes(name) || (name === '清明节' && day.solarTerm === '清明')))
     if (match) {
@@ -59,7 +75,6 @@ function selectHoliday() {
       return
     }
   }
-  holiday.value = ''
 }
 </script>
 
@@ -78,7 +93,7 @@ function selectHoliday() {
         <div class="date-controls">
           <label class="select-wrap">
             <span class="sr-only">选择年份</span>
-            <select v-model.number="year" @change="changeSelection">
+            <select v-model.number="year">
               <option v-for="item in years" :key="item" :value="item">{{ item }}年</option>
             </select>
           </label>
@@ -86,7 +101,7 @@ function selectHoliday() {
             <button type="button" class="arrow" aria-label="上个月" :disabled="year === 1901 && month === 1" @click="changeMonth(-1)">‹</button>
             <label class="select-wrap month-select">
               <span class="sr-only">选择月份</span>
-              <select v-model.number="month" @change="changeSelection">
+              <select v-model.number="month">
                 <option v-for="item in months" :key="item" :value="item">{{ item }}月</option>
               </select>
             </label>
@@ -94,7 +109,7 @@ function selectHoliday() {
           </div>
           <label class="select-wrap holiday-select">
             <span class="sr-only">选择节日</span>
-            <select v-model="holiday" @change="selectHoliday">
+            <select @change="selectHoliday">
               <option value="">节日选择</option>
               <option v-for="item in ['元旦', '春节', '清明节', '劳动节', '端午节', '中秋节', '国庆节']" :key="item" :value="item">{{ item }}</option>
             </select>

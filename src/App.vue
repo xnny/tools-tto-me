@@ -20,7 +20,7 @@ const year = new Date().getFullYear()
             :key="tool.name"
             :to="tool.path"
             class="nav-link"
-            :class="{ 'router-link-active': tool.name === 'Todo' && $route.name === 'Todo' }"
+            :class="{ 'router-link-active': $route.meta.tool === tool.name }"
           >
             {{ tool.title }}
           </RouterLink>

@@ -38,6 +38,7 @@ __screenshots__/
 *.timestamp-*-*.mjs
 
 test-results/
+.playwright-mcp
 playwright-report/
 .env
 .env.*
