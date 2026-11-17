@@ -43,6 +43,12 @@ const router = createRouter({
       meta: { title: '两步验证', tool: 'TwoFactor' },
     },
     {
+      path: '/qrcode',
+      name: 'QrCode',
+      component: () => import('@/views/QrCodeView.vue'),
+      meta: { title: '二维码生成', tool: 'QrCode' },
+    },
+    {
       path: '/guide',
       name: 'Guide',
       component: () => import('@/views/GuideView.vue'),

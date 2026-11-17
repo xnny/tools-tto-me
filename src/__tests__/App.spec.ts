@@ -17,7 +17,8 @@ describe('App', () => {
     expect(wrapper.find('.site-nav').text()).toContain('时间戳转换')
     expect(wrapper.find('.site-nav').text()).toContain('待办事项')
     expect(wrapper.find('.site-nav').text()).toContain('两步验证')
-    expect(wrapper.findAll('.tool-card')).toHaveLength(4)
+    expect(wrapper.find('.site-nav').text()).toContain('二维码生成')
+    expect(wrapper.findAll('.tool-card')).toHaveLength(5)
   })
 
   it('shows a 404 page for unmatched paths and can return home', async () => {
@@ -56,6 +57,7 @@ describe('App', () => {
     ['/todo/list', '待办事项'],
     ['/timezone/utc+8', '时间戳转换'],
     ['/2af', '两步验证'],
+    ['/qrcode', '二维码生成'],
   ])('highlights the tool that %s belongs to', async (path, title) => {
     await router.push(path)
     await router.isReady()

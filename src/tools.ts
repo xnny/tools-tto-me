@@ -44,4 +44,12 @@ export const tools: ToolItem[] = [
     icon: 'M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Zm-4 9 3 3 5-6',
     color: '#7c5cce',
   },
+  {
+    name: 'QrCode',
+    path: '/qrcode',
+    title: '二维码生成',
+    description: '将文字或链接转换为二维码图片，本地生成并可下载 PNG。',
+    icon: 'M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h2v2h-2v-2Zm4 0h2v2h-2v-2Zm-4 4h2v2h-2v-2Zm4 0h2v2h-2v-2Z',
+    color: '#e8913a',
+  },
 ]
