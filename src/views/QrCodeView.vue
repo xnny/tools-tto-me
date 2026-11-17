@@ -29,7 +29,7 @@ watch(text, async (value) => {
 </script>
 
 <template>
-  <main class="qr-page">
+  <main class="tool-page qr-page">
     <div class="page-heading">
       <p class="eyebrow">QR CODE</p>
       <h1>二维码生成</h1>
@@ -62,31 +62,6 @@ watch(text, async (value) => {
 </template>
 
 <style scoped>
-.qr-page {
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 58px 24px 72px;
-}
-
-.page-heading {
-  margin-bottom: 28px;
-}
-
-.eyebrow {
-  margin: 0 0 8px;
-  color: #d9822b;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-}
-
-h1 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: 32px;
-  line-height: 1.2;
-}
-
 .qr-card {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

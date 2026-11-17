@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="todo-page">
+  <main class="tool-page todo-page">
     <header class="page-heading">
       <p class="eyebrow">TODO</p>
       <h1>待办事项</h1>

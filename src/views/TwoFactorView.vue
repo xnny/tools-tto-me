@@ -357,7 +357,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="two-factor-page">
+  <main class="tool-page two-factor-page">
     <header class="page-heading">
       <p class="eyebrow">TWO-FACTOR AUTHENTICATION</p>
       <h1>两步验证</h1>

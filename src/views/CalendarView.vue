@@ -79,7 +79,7 @@ function selectHoliday(event: Event) {
 </script>
 
 <template>
-  <main class="calendar-page">
+  <main class="tool-page calendar-page">
     <div class="page-heading">
       <div>
         <p class="eyebrow">CALENDAR</p>
@@ -162,10 +162,8 @@ function selectHoliday(event: Event) {
 </template>
 
 <style scoped>
-.calendar-page { max-width: 1000px; margin: 0 auto; padding: 58px 24px 72px; color: #263348; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
-.page-heading { display: flex; align-items: end; justify-content: space-between; margin-bottom: 28px; }
-.eyebrow { margin: 0 0 8px; color: #3c80d9; font-size: 11px; font-weight: 700; letter-spacing: .18em; }
-h1 { margin: 0; color: #1f2d41; font-size: 32px; line-height: 1.2; }
+.calendar-page { color: #263348; }
+.page-heading { display: flex; align-items: end; justify-content: space-between; }
 .heading-date { padding-bottom: 3px; color: #a2acb9; font-size: 13px; }
 .calendar-card { overflow: hidden; background: #fff; border: 1px solid #e7edf4; border-radius: 12px; box-shadow: 0 14px 45px rgba(39, 66, 100, .08); }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 19px 22px; border-bottom: 1px solid #edf1f6; }
@@ -210,6 +208,6 @@ select { appearance: none; height: 36px; min-width: 100px; padding: 0 30px 0 12p
 .almanac-tag { flex: 0 0 24px; height: 24px; border-radius: 5px; color: white; line-height: 24px; text-align: center; }
 .good { background: #83b59a; } .bad { background: #d7a4a0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-@media (max-width: 700px) { .calendar-page { padding: 30px 12px 48px; } .heading-date { display: none; } .toolbar { align-items: flex-start; padding: 14px; } .date-controls { flex-wrap: wrap; gap: 6px; } .calendar-content { grid-template-columns: 1fr; } .month-view { padding: 10px 8px 16px; } .day-cell { height: 59px; } .day-number { font-size: 18px; } .day-detail { padding: 22px; } .almanac { max-width: 400px; margin: 20px auto 0; } }
+@media (max-width: 700px) { .heading-date { display: none; } .toolbar { align-items: flex-start; padding: 14px; } .date-controls { flex-wrap: wrap; gap: 6px; } .calendar-content { grid-template-columns: 1fr; } .month-view { padding: 10px 8px 16px; } .day-cell { height: 59px; } .day-number { font-size: 18px; } .day-detail { padding: 22px; } .almanac { max-width: 400px; margin: 20px auto 0; } }
 @media (max-width: 380px) { select { min-width: 85px; padding-left: 8px; } .today-button { padding: 0 9px; } .arrow { width: 22px; } }
 </style>

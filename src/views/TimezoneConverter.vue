@@ -153,7 +153,7 @@ useVisibleInterval(() => {
 </script>
 
 <template>
-  <main class="timezone-page">
+  <main class="tool-page timezone-page">
     <div class="page-heading">
       <div>
         <p class="eyebrow">TIMESTAMP</p>
@@ -228,31 +228,6 @@ useVisibleInterval(() => {
 </template>
 
 <style scoped>
-.timezone-page {
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 58px 24px 72px;
-}
-
-.page-heading {
-  margin-bottom: 28px;
-}
-
-.eyebrow {
-  margin: 0 0 8px;
-  color: #3c80d9;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-}
-
-h1 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: 32px;
-  line-height: 1.2;
-}
-
 .now-card,
 .converter-card {
   background: var(--color-surface);
@@ -453,10 +428,6 @@ textarea[readonly] {
 }
 
 @media (max-width: 700px) {
-  .timezone-page {
-    padding: 30px 12px 48px;
-  }
-
   .now-card,
   .converter-card {
     grid-template-columns: 1fr;
