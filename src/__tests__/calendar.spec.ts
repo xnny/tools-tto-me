@@ -76,12 +76,15 @@ describe('calendar data', () => {
     { date: '2026-05-22', name: '国际生物多样性日' },
     { date: '2026-06-05', name: '世界环境日' },
     { date: '2026-06-08', name: '世界海洋日' },
+    { date: '2026-06-18', name: '618' },
     { date: '2026-09-10', name: '教师节' },
     { date: '2026-09-16', name: '国际保护臭氧层日' },
     { date: '2026-10-31', name: '万圣节前夜' },
     { date: '2026-11-01', name: '万圣节' },
     { date: '2026-11-08', name: '记者节' },
+    { date: '2026-11-11', name: '双十一' },
     { date: '2026-11-17', name: '国际学生日' },
+    { date: '2026-12-12', name: '双十二' },
     { date: '2026-12-24', name: '平安夜' },
   ])('keeps $name as a low-priority observance on $date', ({ date, name }) => {
     const target = Temporal.PlainDate.from(date)
@@ -379,6 +382,12 @@ describe('calendar data', () => {
     { date: '2026-10-05', name: '世界住房日' },
     { date: '2025-11-27', name: '感恩节' },
     { date: '2026-11-26', name: '感恩节' },
+    { date: '2024-11-29', name: '黑色星期五' },
+    { date: '2025-11-28', name: '黑色星期五' },
+    { date: '2026-11-27', name: '黑色星期五' },
+    { date: '2024-12-02', name: '网络星期一' },
+    { date: '2025-12-01', name: '网络星期一' },
+    { date: '2026-11-30', name: '网络星期一' },
   ])('keeps the weekday rule for the low-priority observance $name on $date', ({ date, name }) => {
     const target = Temporal.PlainDate.from(date)
     const day = getCalendarDay(target)

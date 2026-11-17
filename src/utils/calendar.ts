@@ -36,11 +36,14 @@ const solarObservances: Record<string, string> = {
   '5-22': '国际生物多样性日',
   '6-5': '世界环境日',
   '6-8': '世界海洋日',
+  '6-18': '618',
   '9-16': '国际保护臭氧层日',
   '10-31': '万圣节前夜',
   '11-1': '万圣节',
   '11-8': '记者节',
+  '11-11': '双十一',
   '11-17': '国际学生日',
+  '12-12': '双十二',
   '12-24': '平安夜',
 }
 
@@ -51,6 +54,20 @@ const weekdayObservances: Record<string, string> = {
   '9-3-6': '全民国防教育日',
   '10-1-1': '世界住房日',
   '11-4-4': '感恩节',
+}
+
+/** Shopping observances anchored to US Thanksgiving (the fourth Thursday of November). */
+function getThanksgivingShoppingObservance(date: Temporal.PlainDate): string | undefined {
+  if (date.month === 11 && date.dayOfWeek === 5 && date.day >= 23 && date.day <= 29) {
+    return '黑色星期五'
+  }
+  if (
+    date.dayOfWeek === 1 &&
+    ((date.month === 11 && date.day >= 26) || (date.month === 12 && date.day <= 2))
+  ) {
+    return '网络星期一'
+  }
+  return undefined
 }
 
 // Change display priority without changing the date rules for these observances.
@@ -142,6 +159,7 @@ export function getCalendarDay(date: Temporal.PlainDate): CalendarDay {
     solarObservances[`${month}-${day}`],
     weekdayObservances[`${month}-${week}-${date.dayOfWeek}`],
     day + 7 > date.daysInMonth ? weekdayObservances[`${month}-0-${date.dayOfWeek}`] : undefined,
+    getThanksgivingShoppingObservance(date),
     ...additionalEvents.filter((name) => lowPriorityFestivalNames.has(name)),
     isMajorChristianFestival ? undefined : christianFestival,
   ].filter((name): name is string => name !== undefined)
