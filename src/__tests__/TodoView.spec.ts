@@ -53,6 +53,10 @@ describe('todo composer', () => {
     expect(wrapper.get('.draft-status').text()).toContain('草稿已保存')
     expect(addTodos).not.toHaveBeenCalled()
     expect(wrapper.find('.todo-list-section').exists()).toBe(false)
+    expect(wrapper.findAll('.todo-nav a').map((item) => item.text())).toEqual([
+      '我的待办',
+      '新增待办',
+    ])
     expect(wrapper.find('.page-heading .subtitle').exists()).toBe(false)
     expect(wrapper.find('.input-help').exists()).toBe(false)
     expect(wrapper.find('.footnote').exists()).toBe(false)

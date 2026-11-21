@@ -73,6 +73,10 @@ describe('my todos page', () => {
     await wrapper.get('.filters button:nth-child(1)').trigger('click')
     expect(content()).toEqual(['今天新增', '买牛奶', '回复邮件'])
     expect(wrapper.find('.composer').exists()).toBe(false)
+    expect(wrapper.findAll('.todo-nav a').map((item) => item.text())).toEqual([
+      '我的待办',
+      '新增待办',
+    ])
     expect(wrapper.find('.page-heading .subtitle').exists()).toBe(false)
     expect(wrapper.find('.footnote').exists()).toBe(false)
   })
