@@ -46,7 +46,7 @@ const router = createRouter({
       path: '/qrcode',
       name: 'QrCode',
       component: () => import('@/views/QrCodeView.vue'),
-      meta: { title: '二维码生成', tool: 'QrCode' },
+      meta: { title: '二维码', tool: 'QrCode' },
     },
     {
       path: '/guide',

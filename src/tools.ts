@@ -47,8 +47,9 @@ export const tools: ToolItem[] = [
   {
     name: 'QrCode',
     path: '/qrcode',
-    title: '二维码生成',
-    description: '将文字或链接转换为二维码图片，本地生成并可下载 PNG。',
+    title: '二维码',
+    description:
+      '文本与二维码互相转换：输入文字生成二维码，或粘贴二维码图片识别出文本，全程本地处理。',
     icon: 'M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h2v2h-2v-2Zm4 0h2v2h-2v-2Zm-4 4h2v2h-2v-2Zm4 0h2v2h-2v-2Z',
     color: '#e8913a',
   },

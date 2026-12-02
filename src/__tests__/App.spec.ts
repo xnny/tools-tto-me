@@ -17,7 +17,7 @@ describe('App', () => {
     expect(wrapper.find('.site-nav').text()).toContain('时间戳转换')
     expect(wrapper.find('.site-nav').text()).toContain('待办事项')
     expect(wrapper.find('.site-nav').text()).toContain('两步验证')
-    expect(wrapper.find('.site-nav').text()).toContain('二维码生成')
+    expect(wrapper.find('.site-nav').text()).toContain('二维码')
     expect(wrapper.findAll('.tool-card')).toHaveLength(5)
   })
 
@@ -57,7 +57,7 @@ describe('App', () => {
     ['/todo/list', '待办事项'],
     ['/timezone/utc+8', '时间戳转换'],
     ['/2af', '两步验证'],
-    ['/qrcode', '二维码生成'],
+    ['/qrcode', '二维码'],
   ])('highlights the tool that %s belongs to', async (path, title) => {
     await router.push(path)
     await router.isReady()
