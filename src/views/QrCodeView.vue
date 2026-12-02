@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { createTextQr, readQrImage } from '@/utils/qrGenerator'
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { createTextQr, readQrImage, startQrCamera } from '@/utils/qrGenerator'
 
 const text = ref('')
 const imageUrl = shallowRef('')
@@ -9,8 +9,13 @@ const scanning = shallowRef(false)
 const scanNotice = shallowRef('')
 const scanError = shallowRef('')
 const dragging = shallowRef(false)
+const cameraOpen = shallowRef(false)
+const cameraStarting = shallowRef(false)
+const cameraVideo = shallowRef<HTMLVideoElement | null>(null)
 let latestRequest = 0
 let latestScan = 0
+let cameraSession = 0
+let stopCamera: (() => void) | null = null
 
 // Slow encodes can finish out of order, so only the latest request may update the preview.
 watch(text, async (value) => {
@@ -50,6 +55,48 @@ const processImageFile = async (file: File) => {
       error instanceof Error ? error.message : '二维码识别失败，请换一张清晰的图片。'
   } finally {
     if (scan === latestScan) scanning.value = false
+  }
+}
+
+const closeCamera = () => {
+  // Invalidate any start still in flight so it releases the camera as soon as it resolves.
+  cameraSession++
+  stopCamera?.()
+  stopCamera = null
+  cameraOpen.value = false
+  cameraStarting.value = false
+}
+
+const openCamera = async () => {
+  if (cameraOpen.value) return
+  const session = ++cameraSession
+  scanNotice.value = ''
+  scanError.value = ''
+  cameraOpen.value = true
+  cameraStarting.value = true
+  // The <video> only exists once the camera panel has rendered.
+  await nextTick()
+  const video = cameraVideo.value
+  if (!video) return
+  // The panel opens below the fold on short screens; bring it into view.
+  video.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+  try {
+    const stop = await startQrCamera(video, (decoded) => {
+      if (session !== cameraSession) return
+      text.value = decoded
+      scanNotice.value = '已识别二维码，内容已填入左侧文本框。'
+      closeCamera()
+    })
+    if (session !== cameraSession) {
+      stop()
+      return
+    }
+    stopCamera = stop
+    cameraStarting.value = false
+  } catch (error) {
+    if (session !== cameraSession) return
+    closeCamera()
+    scanError.value = error instanceof Error ? error.message : '无法打开摄像头，请检查设备后重试。'
   }
 }
 
@@ -97,9 +144,10 @@ const onDocumentPaste = (event: ClipboardEvent) => {
 onMounted(() => document.addEventListener('paste', onDocumentPaste))
 onBeforeUnmount(() => {
   document.removeEventListener('paste', onDocumentPaste)
-  // Abandon any encode or decode still in flight.
+  // Abandon any encode or decode still in flight, and release the camera.
   latestRequest++
   latestScan++
+  closeCamera()
 })
 </script>
 
@@ -154,9 +202,30 @@ onBeforeUnmount(() => {
           />
           <p class="dropzone-title">拖拽二维码图片到此处，或直接粘贴剪贴板图片</p>
           <p class="dropzone-hint">支持 PNG、JPEG、WebP，识别结果将填入左侧文本框</p>
-          <label for="qr-file" class="dropzone-button" :class="{ disabled: scanning }">
-            选择二维码图片
-          </label>
+          <div class="dropzone-actions">
+            <label for="qr-file" class="dropzone-button" :class="{ disabled: scanning }">
+              选择二维码图片
+            </label>
+            <button
+              v-if="!cameraOpen"
+              type="button"
+              class="dropzone-button camera-button"
+              :disabled="scanning"
+              @click="openCamera"
+            >
+              使用摄像头扫描
+            </button>
+            <button v-else type="button" class="dropzone-button camera-button" @click="closeCamera">
+              停止扫描
+            </button>
+          </div>
+          <div v-if="cameraOpen" class="camera-view">
+            <video ref="cameraVideo" class="camera-video" muted playsinline></video>
+            <p v-if="cameraStarting" class="camera-status" role="status">正在打开摄像头…</p>
+          </div>
+          <p v-if="cameraOpen && !cameraStarting" class="dropzone-hint">
+            将二维码对准画面，识别在本地完成，不会上传
+          </p>
         </div>
         <p v-if="scanning" class="scan-message" role="status">正在识别二维码…</p>
         <p v-else-if="scanError" class="qr-error" role="alert">{{ scanError }}</p>
@@ -312,6 +381,50 @@ textarea {
 .dropzone-button.disabled {
   opacity: 0.55;
   pointer-events: none;
+}
+
+.dropzone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.camera-button {
+  border: 0;
+  font-family: inherit;
+}
+
+.camera-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.camera-view {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0b0f17;
+}
+
+.camera-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.camera-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: #fff;
+  font-size: 13px;
 }
 
 @media (max-width: 720px) {

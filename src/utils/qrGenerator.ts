@@ -13,6 +13,62 @@ export const createTextQr = async (text: string): Promise<string> => {
   }
 }
 
+const cameraErrorMessage = (error: unknown): string => {
+  const name = error instanceof Error ? error.name : ''
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return '摄像头权限被拒绝，请在浏览器地址栏中允许访问摄像头后重试。'
+  }
+  if (name === 'NotReadableError' || name === 'AbortError') {
+    return '摄像头无法使用，可能正被其他应用占用。'
+  }
+  if (
+    name === 'NotFoundError' ||
+    name === 'OverconstrainedError' ||
+    error === 'Camera not found.'
+  ) {
+    return '未检测到可用的摄像头。'
+  }
+  return '无法打开摄像头，请检查设备后重试。'
+}
+
+/**
+ * Start scanning QR codes from the camera into `video`. Frames are decoded locally and never
+ * leave the browser. Resolves with a function that stops the scan and releases the camera.
+ */
+export const startQrCamera = async (
+  video: HTMLVideoElement,
+  onDecode: (data: string) => void,
+): Promise<() => void> => {
+  // getUserMedia only exists in secure contexts (HTTPS or localhost).
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error('当前环境不支持调用摄像头，请使用 HTTPS 或 localhost 访问本页。')
+  }
+
+  const { default: QrScanner } = await import('qr-scanner')
+  if (!(await QrScanner.hasCamera())) throw new Error('未检测到可用的摄像头。')
+
+  const scanner = new QrScanner(
+    video,
+    (result) => {
+      if (result.data) onDecode(result.data)
+    },
+    {
+      preferredCamera: 'environment',
+      returnDetailedScanResult: true,
+      highlightScanRegion: true,
+      highlightCodeOutline: true,
+      maxScansPerSecond: 15,
+    },
+  )
+  try {
+    await scanner.start()
+  } catch (error) {
+    scanner.destroy()
+    throw new Error(cameraErrorMessage(error))
+  }
+  return () => scanner.destroy()
+}
+
 /** Decode a local image only; its contents never leave the browser. */
 export const readQrImage = async (file: File): Promise<string> => {
   const supportedType = /^image\/(png|jpeg|webp)$/i.test(file.type)
