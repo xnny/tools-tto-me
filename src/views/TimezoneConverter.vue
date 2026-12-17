@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { useVisibleInterval } from '@/composables/useVisibleInterval';
 import {
+  formatTimezoneLabel,
   getRecentTimezones,
   removeRecentTimezone,
   saveRecentTimezone,
@@ -36,13 +37,6 @@ const resolveOffsetHours = (zone?: string) => {
 };
 
 const offsetHours = computed(() => resolveOffsetHours(route.params.zone as string | undefined));
-const formatTimezoneLabel = (hours: number) => {
-  if (hours === 0) {
-    return 'UTC';
-  }
-  const sign = hours > 0 ? '+' : '-';
-  return `UTC${sign}${Math.abs(hours)}`;
-};
 const timezoneLabel = computed(() => formatTimezoneLabel(offsetHours.value));
 
 const updateHistory = (action: () => Promise<void>, errorMessage: string) => {

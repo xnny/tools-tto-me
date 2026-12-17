@@ -23,6 +23,27 @@ export const getRecentTimezones = async (): Promise<RecentTimezone[]> => {
   return timezones.sort((a, b) => a.offsetHours - b.offsetHours)
 }
 
+/** The offset of the time zone opened most recently, or undefined when there is no record. */
+export const getLastUsedTimezone = async (): Promise<number | undefined> => {
+  const database = await getDatabase()
+  const timezones = await database.getAll('recent-timezones')
+  let latest: RecentTimezone | undefined
+  for (const timezone of timezones) {
+    if (!latest || timezone.lastUsedAt > latest.lastUsedAt) {
+      latest = timezone
+    }
+  }
+  return latest?.offsetHours
+}
+
+export const formatTimezoneLabel = (hours: number) => {
+  if (hours === 0) {
+    return 'UTC'
+  }
+  const sign = hours > 0 ? '+' : '-'
+  return `UTC${sign}${Math.abs(hours)}`
+}
+
 export const saveRecentTimezone = async (offsetHours: number): Promise<void> => {
   const database = await getDatabase()
   await database.put('recent-timezones', { offsetHours, lastUsedAt: Date.now() })

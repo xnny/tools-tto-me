@@ -63,6 +63,27 @@ const router = createRouter({
   ],
 })
 
+// A bare /timezone (the header link, a typed URL) opens the time zone used last;
+// an explicit /timezone/utc still means UTC. Global rather than `beforeEnter`,
+// which would not run when going from /timezone/utc+8 to /timezone.
+router.beforeEach(async (to) => {
+  if (to.name !== 'TimezoneConverter' || to.params.zone) {
+    return
+  }
+  const { formatTimezoneLabel, getLastUsedTimezone } = await import('@/utils/timezoneHistory')
+  // Without browser storage the page still works, in UTC.
+  const offset = await getLastUsedTimezone().catch(() => undefined)
+  if (offset === undefined || offset === 0) {
+    return
+  }
+  return {
+    name: 'TimezoneConverter',
+    params: { zone: formatTimezoneLabel(offset).toLowerCase() },
+    query: to.query,
+    hash: to.hash,
+  }
+})
+
 router.afterEach((to) => {
   const title = to.meta.title as string | undefined
   document.title = title ? `${title} · ${SITE_NAME}` : SITE_NAME

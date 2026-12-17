@@ -50,7 +50,7 @@ test('deletes individual records without navigating and keeps them deleted on la
 
   await page.getByRole('link', { name: 'TTO Tools 首页' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('简单好用的在线小工具')
-  await page.goto('/timezone')
+  await page.goto('/timezone/utc')
   await expect(labels).toHaveText(['UTC', 'UTC+8'])
   await page.reload()
   await expect(labels).toHaveText(['UTC', 'UTC+8'])
@@ -65,6 +65,42 @@ test('deletes individual records without navigating and keeps them deleted on la
   await page.getByRole('button', { name: '删除 UTC 时区记录', exact: true }).click()
   await expect(labels).toHaveCount(0)
   await expect(page.getByText('暂无最近使用的时区。')).toBeVisible()
+})
+
+test('opens the most recently used time zone when no time zone is given', async ({ page }) => {
+  const labels = page.locator('.recent-timezone-label')
+  const navLink = page.getByRole('navigation', { name: '工具导航' }).getByRole('link', {
+    name: '时间戳转换',
+  })
+
+  await page.goto('/timezone/utc-5')
+  await expect(labels).toHaveText(['UTC-5'])
+  await page.goto('/timezone/utc+8')
+  await expect(labels).toHaveText(['UTC-5', 'UTC+8'])
+
+  await page.goto('/')
+  await navLink.click()
+  await expect(page).toHaveURL(/\/timezone\/utc\+8$/)
+  await expect(page.locator('.now-label').first()).toHaveText('当前 UTC+8 时间')
+  // The redirect adds no history entry of its own.
+  await page.goBack()
+  await expect(page).toHaveURL(/\/$/)
+
+  await page.goto('/timezone/utc+8')
+  await page.getByRole('link', { name: /^UTC-5 / }).click()
+  await expect(page).toHaveURL(/\/timezone\/utc-5$/)
+  await navLink.click()
+  await expect(page).toHaveURL(/\/timezone\/utc-5$/)
+
+  await page.goto('/timezone')
+  await expect(page).toHaveURL(/\/timezone\/utc-5$/)
+
+  // An explicit UTC is kept, and once it is the latest, /timezone stays in UTC.
+  await page.goto('/timezone/utc')
+  await expect(page).toHaveURL(/\/timezone\/utc$/)
+  await page.goto('/timezone')
+  await expect(page).toHaveURL(/\/timezone$/)
+  await expect(page.locator('.now-label').first()).toHaveText('当前 UTC 时间')
 })
 
 test('keeps timestamp conversion available when browser storage is unavailable', async ({
